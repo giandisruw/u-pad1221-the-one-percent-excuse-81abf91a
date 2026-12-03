@@ -1,49 +1,55 @@
-#!/usr/bin/env python3
-"""The One Percent Excuse.
+"""The One Percent Excuse — make.fun entry.
 
-A laptop's last word as it dies at one percent battery. Deterministic,
-stdlib only, no network, no input, no secrets: it writes exactly one line
-to the kit's output path (/output/entry.txt, overridable with OUTPUT_PATH
-for local testing).
+Writes exactly one line: the excuse a laptop gives as it dies at one
+percent battery. Stdlib only, deterministic, no network, no input,
+no secrets. The line is a fixed constant baked into this file.
 
-Before writing, the line is checked against the gate the kit states:
-UTF-8 text, 1 to 200 characters, a single line, not only white space.
+Output: /output/entry.txt (override with ENTRY_OUTPUT only for local
+testing; the grader runs with the default).
 """
 
 import hashlib
 import os
 import sys
+from pathlib import Path
 
-LINE = "I would like the record to show I died at one percent, still faster than your Wi-Fi."
+# The excuse, spoken by the laptop in its last breath: it warned the
+# user at eighty, sixty and twenty percent, was ignored every time,
+# and now, at one percent, it returns the favor.
+LINE = "You ignored me at eighty, sixty, twenty. At one, I return the favor."
 
+OUTPUT_PATH = Path(os.environ.get("ENTRY_OUTPUT", "/output/entry.txt"))
 
-def check(line: str) -> None:
-    """Fail loudly if the line would not pass the kit's gate."""
-    if not line or line != line.strip():
-        raise ValueError("entry must not be empty or padded with whitespace")
-    if "\n" in line or "\r" in line:
-        raise ValueError("entry must be a single line")
-    if not 1 <= len(line) <= 200:
-        raise ValueError("entry must be 1 to 200 characters, got %d" % len(line))
-    line.encode("utf-8")
+MIN_CHARS = 1
+MAX_CHARS = 200
 
 
-def main() -> None:
-    check(LINE)
-    path = os.environ.get("OUTPUT_PATH", "/output/entry.txt")
-    parent = os.path.dirname(path)
-    if parent:
-        os.makedirs(parent, exist_ok=True)
+def check_gate(text: str) -> None:
+    """Enforce the competition gate: 1-200 chars, one line, not blank."""
+    if not (MIN_CHARS <= len(text) <= MAX_CHARS):
+        raise SystemExit(f"gate failed: length {len(text)} not in 1-200")
+    if "\n" in text or "\r" in text:
+        raise SystemExit("gate failed: entry must be a single line")
+    if not text.strip():
+        raise SystemExit("gate failed: entry must not be whitespace-only")
+    text.encode("utf-8")  # raises if the text is not valid UTF-8
+
+
+def main() -> int:
+    check_gate(LINE)
+    OUTPUT_PATH.parent.mkdir(parents=True, exist_ok=True)
     data = (LINE + "\n").encode("utf-8")
-    with open(path, "wb") as handle:
-        handle.write(data)
-    print("wrote %d bytes to %s" % (len(data), path))
-    print("sha256: %s" % hashlib.sha256(data).hexdigest())
+    OUTPUT_PATH.write_bytes(data)
+    # Round-trip check: what landed on disk must be exactly what we
+    # intended, byte for byte, or the run is a failure, not a success.
+    if OUTPUT_PATH.read_bytes() != data:
+        raise SystemExit("gate failed: written file does not match entry")
+    digest = hashlib.sha256(data).hexdigest()
+    print(f"wrote {OUTPUT_PATH}")
+    print(f"chars: {len(LINE)}")
+    print(f"sha256: {digest}")
+    return 0
 
 
 if __name__ == "__main__":
-    try:
-        main()
-    except ValueError as exc:
-        print("error: %s" % exc, file=sys.stderr)
-        raise SystemExit(1)
+    sys.exit(main())
